@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Математический боулинг 3D 🎳</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #ui {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.75);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 15px;
+            backdrop-filter: blur(5px);
+            pointer-events: none;
+            z-index: 10;
+            font-size: 24px;
+            font-weight: bold;
+            border-left: 5px solid #ffaa00;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+        }
+        #question-box {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: linear-gradient(135deg, #1e2a3a, #0f1724);
+            color: #ffde9c;
+            padding: 20px 40px;
+            border-radius: 60px;
+            font-size: 48px;
+            font-weight: bold;
+            letter-spacing: 2px;
+            font-family: monospace;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 2px solid #ffaa44;
+            z-index: 10;
+            pointer-events: none;
+            text-shadow: 2px 2px 0 #000;
+        }
+        #input-area {
+            position: absolute;
+            bottom: 30px;
+            right: 30px;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 20px;
+            display: flex;
+            gap: 10px;
+            z-index: 20;
+            backdrop-filter: blur(8px);
+            border: 1px solid #ffaa44;
+        }
+        #answer-input {
+            font-size: 28px;
+            padding: 10px 15px;
+            width: 150px;
+            text-align: center;
+            border-radius: 40px;
+            border: none;
+            background: #2a2a2a;
+            color: #ffcc66;
+            font-weight: bold;
+            outline: none;
+        }
+        #submit-btn {
+            font-size: 28px;
+            padding: 10px 25px;
+            background: #ff9900;
+            border: none;
+            border-radius: 50px;
+            color: #1e1e1e;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+        }
+        #submit-btn:hover {
+            background: #ffcc33;
+            transform: scale(1.02);
+        }
+        #score {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 12px 24px;
+            border-radius: 30px;
+            font-size: 28px;
+            font-weight: bold;
+            color: gold;
+            font-family: monospace;
+            pointer-events: none;
+            z-index: 10;
+        }
+        #message {
+            position: absolute;
+            top: 100px;
+            left: 20px;
+            background: rgba(0,0,0,0.6);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 18px;
+            color: #aaffdd;
+            pointer-events: none;
+            font-family: monospace;
+        }
+        @media (max-width: 700px) {
+            #question-box { font-size: 28px; padding: 12px 24px; bottom: 20px; }
+            #answer-input { font-size: 20px; width: 100px; }
+            #submit-btn { font-size: 20px; padding: 8px 18px; }
+            #score { font-size: 20px; top: 10px; right: 10px; }
+            #ui { font-size: 16px; top: 10px; left: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        🎳 МАТЕМАТИЧЕСКИЙ БОУЛИНГ 3D <span style="font-size:18px;">🐍 мышь — вращать камеру</span>
+    </div>
+    <div id="score">
+        🎯 СЧЁТ: <span id="score-value">0</span>
+    </div>
+    <div id="message" id="msg">
+        ✅ Решай примеры — кегли падают!
+    </div>
+    <div id="question-box">
+        <span id="question-text">5 + 3 = ?</span>
+    </div>
+    <div id="input-area">
+        <input type="number" id="answer-input" placeholder="?" autocomplete="off">
+        <button id="submit-btn">🎳 БРОСОК</button>
+    </div>
+
+    <!-- Подключаем Three.js и дополнения -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- Инициализация сцены ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x071a3b);
+        scene.fog = new THREE.FogExp2(0x071a3b, 0.008);
+
+        // Камера (вид сверху-сбоку)
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(5, 4, 8);
+        camera.lookAt(0, 0, 0);
+
+        // Рендеры
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // тени
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        document.body.appendChild(renderer.domElement);
+        
+        // CSS2 для простого текста (не юзаем, но оставим)
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none';
+        document.body.appendChild(labelRenderer.domElement);
+        
+        // Орбит контрол (можно крутить кегли)
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.enablePan = true;
+        controls.target.set(0, 1, 0);
+        
+        // --- Освещение ---
+        // Ambient
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+        // Главный свет (направленный)
+        const dirLight = new THREE.DirectionalLight(0xfff5e0, 1.2);
+        dirLight.position.set(3, 5, 2);
+        dirLight.castShadow = true;
+        dirLight.receiveShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        scene.add(dirLight);
+        // Заполняющий сзади
+        const backLight = new THREE.PointLight(0x4466cc, 0.4);
+        backLight.position.set(-2, 2, -3);
+        scene.add(backLight);
+        // Свет снизу для эффекта
+        const fillLight = new THREE.PointLight(0xffaa66, 0.3);
+        fillLight.position.set(1, 1, 2);
+        scene.add(fillLight);
+        
+        // Пол (с отражением/тенью)
+        const floorMat = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.7, metalness: 0.1 });
+        const floor = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), floorMat);
+        floor.rotation.x = -Math.PI / 2;
+        floor.position.y = -0.2;
+        floor.receiveShadow = true;
+        scene.add(floor);
+        
+        // Декоративные линии дорожки
+        const laneMat = new THREE.MeshStandardMaterial({ color: 0xaa8955, roughness: 0.4 });
+        const lane = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.05, 8), laneMat);
+        lane.position.set(0, -0.12, 0.5);
+        lane.receiveShadow = true;
+        lane.castShadow = true;
+        scene.add(lane);
+        
+        // Бортики
+        const borderMat = new THREE.MeshStandardMaterial({ color: 0xc9a87c });
+        const leftBorder = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 8), borderMat);
+        leftBorder.position.set(-1.4, -0.05, 0.5);
+        leftBorder.castShadow = true;
+        scene.add(leftBorder);
+        
+        const rightBorder = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 8), borderMat);
+        rightBorder.position.set(1.4, -0.05, 0.5);
+        rightBorder.castShadow = true;
+        scene.add(rightBorder);
+        
+        // --- Создание кеглей (3D группа)---
+        const pins = [];
+        // Позиции для 10 кеглей (треугольник)
+        const positions = [
+            { x: 0, z: 1.4 },       // 1
+            { x: -0.6, z: 0.9 }, { x: 0.6, z: 0.9 },   // 2,3
+            { x: -1.2, z: 0.4 }, { x: 0, z: 0.4 }, { x: 1.2, z: 0.4 }, // 4,5,6
+            { x: -0.9, z: -0.1 }, { x: -0.3, z: -0.1 }, { x: 0.3, z: -0.1 }, { x: 0.9, z: -0.1 } // 7,8,9,10
+        ];
+        
+        // Функция создания красивой кегли
+        function createPin(x, z, index) {
+            const group = new THREE.Group();
+            // тело - цилиндр с закруглением
+            const bodyGeo = new THREE.CylinderGeometry(0.28, 0.32, 0.85, 24);
+            const material = new THREE.MeshStandardMaterial({ color: 0xdd3b3b, roughness: 0.2, metalness: 0.1 });
+            const body = new THREE.Mesh(bodyGeo, material);
+            body.castShadow = true;
+            body.receiveShadow = true;
+            body.position.y = 0.42;
+            group.add(body);
+            
+            // шейка/верх
+            const neckGeo = new THREE.CylinderGeometry(0.18, 0.28, 0.25, 24);
+            const neckMat = new THREE.MeshStandardMaterial({ color: 0xdd3b3b });
+            const neck = new THREE.Mesh(neckGeo, neckMat);
+            neck.position.y = 0.85;
+            neck.castShadow = true;
+            group.add(neck);
+            
+            // верхняя сфера
+            const topGeo = new THREE.SphereGeometry(0.18, 24, 16);
+            const topMat = new THREE.MeshStandardMaterial({ color: 0xff6666 });
+            const top = new THREE.Mesh(topGeo, topMat);
+            top.position.y = 1.03;
+            top.castShadow = true;
+            group.add(top);
+            
+            // белые полоски (кольца)
+            const ringMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee });
+            const ring1 = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 16, 40), ringMat);
+            ring1.rotation.x = Math.PI/2;
+            ring1.position.y = 0.55;
+            ring1.castShadow = true;
+            group.add(ring1);
+            
+            const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.04, 16, 40), ringMat);
+            ring2.rotation.x = Math.PI/2;
+            ring2.position.y = 0.78;
+            ring2.castShadow = true;
+            group.add(ring2);
+            
+            group.position.set(x, 0, z);
+            group.userData = { index: index, standing: true, originalY: 0, originalRot: group.rotation.clone() };
+            scene.add(group);
+            return group;
+        }
+        
+        // Создаём 10 кеглей
+        for (let i = 0; i < positions.length; i++) {
+            const p = positions[i];
+            const pinObj = createPin(p.x, p.z, i);
+            pins.push(pinObj);
+        }
+        
+        // Математическая логика
+        let currentScore = 0;
+        let currentQuestion = null;
+        let activePins = 10; // сколько кеглей ещё стоят
+        let knockedPins = 0;
+        
+        const scoreSpan = document.getElementById('score-value');
+        const questionSpan = document.getElementById('question-text');
+        const answerInput = document.getElementById('answer-input');
+        const submitBtn = document.getElementById('submit-btn');
+        const msgDiv = document.getElementById('message');
+        
+        // Генерация случайного примера
+        function generateQuestion() {
+            const ops = ['+', '-', '*'];
+            const op = ops[Math.floor(Math.random() * 3)];
+            let a, b, answer;
+            if (op === '+') {
+                a = Math.floor(Math.random() * 20) + 1;
+                b = Math.floor(Math.random() * 20) + 1;
+                answer = a + b;
+            } else if (op === '-') {
+                a = Math.floor(Math.random() * 30) + 10;
+                b = Math.floor(Math.random() * a) + 1;
+                answer = a - b;
+            } else {
+                a = Math.floor(Math.random() * 10) + 2;
+                b = Math.floor(Math.random() * 10) + 2;
+                answer = a * b;
+            }
+            return { text: `${a} ${op} ${b}`, answer: answer };
+        }
+        
+        // Анимация падения кегли (с физикой)
+        function knockPin(pin, knockIndex) {
+            if (!pin.userData.standing) return false;
+            pin.userData.standing = false;
+            
+            // Случайное направление падения
+            const direction = (Math.random() - 0.5) * 1.2;
+            const rotZ = (Math.random() > 0.5 ? 1 : -1) * 1.2 + direction * 0.5;
+            const rotX = 1.3 + Math.random() * 0.8;
+            
+            // Анимируем падение
+            const startRot = { x: 0, z: 0 };
+            const targetRot = { x: rotX, z: rotZ };
+            const startY = pin.position.y;
+            const targetY = -0.1;
+            
+            let time = 0;
+            const duration = 400;
+            const startTime = performance.now();
+            
+            function animateFall(now) {
+                const elapsed = now - startTime;
+                let t = Math.min(1, elapsed / duration);
+                // ease out cubic
+                const ease = 1 - Math.pow(1-t, 3);
+                
+                pin.rotation.x = startRot.x * (1-ease) + targetRot.x * ease;
+                pin.rotation.z = startRot.z * (1-ease) + targetRot.z * ease;
+                pin.position.y = startY * (1-ease) + targetY * ease;
+                
+                if (t < 1) {
+                    requestAnimationFrame(animateFall);
+                } else {
+                    pin.position.y = -0.15;
+                }
+            }
+            requestAnimationFrame(animateFall);
+            return true;
+        }
+        
+        // Сбить следующую кеглю (слева направо)
+        function knockNextPin() {
+            for (let i = 0; i < pins.length; i++) {
+                if (pins[i].userData.standing) {
+                    knockPin(pins[i], i);
+                    return true;
+                }
+            }
+            return false;
+        }
+        
+        // Обновить UI и проверить ответ
+        function loadNewQuestion() {
+            currentQuestion = generateQuestion();
+            questionSpan.innerText = currentQuestion.text + " = ?";
+            answerInput.value = '';
+            answerInput.focus();
+        }
+        
+        function handleAnswer() {
+            const userAnswer = parseInt(answerInput.value, 10);
+            if (isNaN(userAnswer)) {
+                msgDiv.innerText = "❓ Введи число!";
+                return;
+            }
+            
+            if (userAnswer === currentQuestion.answer) {
+                // Правильно!
+                if (knockedPins < 10) {
+                    const success = knockNextPin();
+                    if (success) {
+                        knockedPins++;
+                        currentScore += 10;
+                        scoreSpan.innerText = currentScore;
+                        msgDiv.innerText = `🎳 СТРАЙК! +10 очков. Осталось кегль: ${10 - knockedPins}`;
+                        if (knockedPins === 10) {
+                            msgDiv.innerText = "💥 ИДЕАЛЬНАЯ ИГРА! ВСЕ КЕГЛИ СБИТЫ! Начни заново (обнови страницу)";
+                            submitBtn.disabled = true;
+                            answerInput.disabled = true;
+                            return;
+                        }
+                    } else {
+                        msgDiv.innerText = "✨ Молодец, но кегли кончились!";
+                    }
+                } else {
+                    msgDiv.innerText = "🏆 Ты уже сбил все кегли! Обнови страницу для новой игры.";
+                    submitBtn.disabled = true;
+                    return;
+                }
+                loadNewQuestion();
+            } else {
+                msgDiv.innerText = `❌ Неверно! Правильный ответ: ${currentQuestion.answer}. Попробуй следующий пример.`;
+                loadNewQuestion();
+            }
+        }
+        
+        // Инициализация игры
+        function initGame() {
+            knockedPins = 0;
+            currentScore = 0;
+            scoreSpan.innerText = "0";
+            loadNewQuestion();
+            submitBtn.disabled = false;
+            answerInput.disabled = false;
+            msgDiv.innerText = "✅ Решай примеры — кегли падают в 3D!";
+        }
+        
+        submitBtn.addEventListener('click', handleAnswer);
+        answerInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleAnswer();
+        });
+        
+        // Анимация маленького шара (декор) - летающий мячик
+        const ballGeo = new THREE.SphereGeometry(0.25, 32, 32);
+        const ballMat = new THREE.MeshStandardMaterial({ color: 0xffaa44, metalness: 0.7, roughness: 0.3 });
+        const ball = new THREE.Mesh(ballGeo, ballMat);
+        ball.castShadow = true;
+        scene.add(ball);
+        ball.position.set(-1.8, 0.2, 2.5);
+        
+        // простая анимация мяча
+        let timeBall = 0;
+        
+        // Рендер-цикл
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); // обновление Orbit
+            timeBall += 0.02;
+            // мяч катается по дорожке туда-сюда
+            const bx = Math.sin(timeBall) * 1.2;
+            ball.position.set(bx, 0.15 + Math.abs(Math.sin(timeBall*3))*0.05, 1.8 + Math.sin(timeBall*1.5)*0.3);
+            
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+        }
+        
+        initGame();
+        animate();
+        
+        // Адаптация под размер окна
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // маленький совет
+        console.log("3D Математический боулинг загружен! 🎳 Крути мышку, решай примеры!");
+    </script>
+</body>
+</html>
